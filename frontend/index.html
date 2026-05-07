@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NET_FINGERPRINT_EDU</title>
+<link rel="stylesheet" href="style.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="navbar">
+  <div class="nav-brand">NET_FINGERPRINT_EDU</div>
+  <div class="nav-links">
+    <a href="#" class="nav-link active" data-page="dashboard">Dashboard</a>
+    <a href="#" class="nav-link" data-page="comparison">Comparison Tool</a>
+  </div>
+  <div class="nav-right">
+    <span class="status-badge" id="systemStatus"><span class="dot"></span>System: Online</span>
+  </div>
+</nav>
+
+<!-- PAGE: DASHBOARD -->
+<div id="page-dashboard" class="page active">
+  <div class="page-container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Network Fingerprint Analysis</h1>
+        <p class="page-sub">Input target endpoint for packet behavior profiling.</p>
+      </div>
+      <div class="session-info">
+        <div class="session-item">
+          <span class="label">INTERFACE:</span>
+          <span class="val accent">eth0</span>
+        </div>
+        <div class="session-item">
+          <span class="label">⏱ SESSION:</span>
+          <span class="val accent" id="sessionTimer">00:00:00</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Capture Card -->
+    <div class="card capture-card">
+      <div class="mode-tabs">
+        <button class="tab-btn active" id="singleTabBtn" onclick="setMode('single')">Single Target</button>
+        <button class="tab-btn" id="compTabBtn" onclick="setMode('comparison')">Comparison Mode</button>
+      </div>
+
+      <div class="url-input-row">
+        <span class="url-icon">🔗</span>
+        <input type="text" id="primaryUrl" class="url-input" placeholder="https://example.com" value=""/>
+        <button class="btn-capture" id="startBtn" onclick="startCapture()">▶ Start Capture</button>
+      </div>
+
+      <div class="url-input-row" id="compUrlRow" style="opacity:0.4;pointer-events:none;">
+        <span class="url-icon">⇄</span>
+        <input type="text" id="compUrl" class="url-input" placeholder="Comparison Target URL (Enable Comparison Mode to edit)"/>
+      </div>
+
+      <div class="validation-row">
+        <span class="valid-icon">✓</span>
+        <span class="valid-text" id="validationText">VALIDATION LOGIC: Check target reachability, resolve DNS, verify SSL cert chain, and confirm 'edu' scope permissions.</span>
+        <div class="status-pill" id="captureStatus">
+          <span class="label">STATUS:</span> <span id="statusVal">Ready</span>
+        </div>
+      </div>
+
+      <!-- Progress -->
+      <div class="capture-progress" id="captureProgress" style="display:none;">
+        <div class="progress-icon">
+          <div class="spinner"></div>
+        </div>
+        <div class="progress-info">
+          <div class="progress-title">CAPTURE IN PROGRESS</div>
+          <div class="progress-sub" id="progressSub">Buffering packets from stream...</div>
+        </div>
+        <div class="progress-timer">
+          <span id="captureCountdown">00:00:10</span>
+          <div class="label">REMAINING TIME</div>
+        </div>
+      </div>
+
+      <!-- System Log -->
+      <div class="system-log" id="systemLog">
+        <span class="log-tag">[SYSTEM]</span>
+        <span id="logText">Ready. Enter a URL and click Start Capture.</span>
+      </div>
+    </div>
+
+    <!-- Results Section -->
+    <div id="resultsSection" style="display:none;">
+      <div class="section-header">
+        <div class="section-title-row">
+          <span class="chart-icon">📊</span>
+          <h2 class="section-title">Analysis Results</h2>
+        </div>
+        <button class="btn-export" onclick="exportReport()">⬇ Export Report</button>
+      </div>
+
+      <!-- Fingerprint Card -->
+      <div class="card result-card">
+        <div class="result-header">
+          <div>
+            <div class="result-url" id="resultUrl">—</div>
+            <div class="result-ts" id="resultTs">—</div>
+          </div>
+          <div class="classification-badge" id="classificationBadge">—</div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-label">TOTAL PACKETS</div>
+            <div class="stat-val" id="statPackets">—</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">TOTAL BYTES</div>
+            <div class="stat-val" id="statBytes">—</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">TOP PROTOCOL</div>
+            <div class="stat-val accent" id="statProtocol">—</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">MEAN PACKET SIZE</div>
+            <div class="stat-val" id="statMeanSize">—</div>
+          </div>
+        </div>
+
+        <div class="detail-grid">
+          <div class="detail-box">
+            <div class="detail-label">UNIQUE DESTINATION IPs</div>
+            <div id="uniqueIpList" class="ip-list"></div>
+          </div>
+          <div class="detail-box">
+            <div class="detail-label">DNS QUERIES RESOLVED</div>
+            <div id="dnsQueryList" class="dns-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="charts-row">
+        <div class="card chart-card">
+          <div class="chart-title">PROTOCOL DISTRIBUTION</div>
+          <canvas id="protocolChart"></canvas>
+        </div>
+        <div class="card chart-card">
+          <div class="chart-title">PACKET SIZE HISTOGRAM</div>
+          <canvas id="histogramChart"></canvas>
+        </div>
+        <div class="card chart-card wide">
+          <div class="chart-title">TRAFFIC TIMELINE (BYTES/S)</div>
+          <canvas id="timelineChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PAGE: COMPARISON -->
+<div id="page-comparison" class="page">
+  <div class="page-container">
+    <div class="card comp-input-card">
+      <div class="comp-input-row">
+        <div class="comp-url-wrap">
+          <label class="comp-label">PRIMARY TARGET URL</label>
+          <div class="comp-input-inner">
+            <span class="url-icon">🔗</span>
+            <input type="text" id="compPrimary" class="url-input" placeholder="https://primary-site.com"/>
+          </div>
+        </div>
+        <div class="comp-arrow">⇄</div>
+        <div class="comp-url-wrap">
+          <label class="comp-label">COMPARISON TARGET URL</label>
+          <div class="comp-input-inner">
+            <span class="url-icon">🔗</span>
+            <input type="text" id="compSecondary" class="url-input" placeholder="https://comparison-site.com"/>
+          </div>
+        </div>
+        <button class="btn-compare" id="compareBtn" onclick="startComparison()">COMPARE</button>
+      </div>
+    </div>
+
+    <div id="compResultsSection" style="display:none;">
+      <div class="comp-cards-row">
+        <div class="card comp-result-card" id="compCard1">
+          <div class="comp-result-header">
+            <div class="comp-site-icon">🌐</div>
+            <div>
+              <div class="comp-site-name" id="compSite1">—</div>
+              <div class="comp-sig" id="compSig1">—</div>
+            </div>
+          </div>
+          <div class="comp-stats">
+            <div class="comp-stat">
+              <div class="comp-stat-label">PACKET COUNT</div>
+              <div class="comp-stat-val accent" id="comp1Packets">—</div>
+            </div>
+            <div class="comp-stat">
+              <div class="comp-stat-label">TOTAL BYTES</div>
+              <div class="comp-stat-val accent" id="comp1Bytes">—</div>
+            </div>
+            <div class="comp-stat">
+              <div class="comp-stat-label">AVG TTL</div>
+              <div class="comp-stat-val accent" id="comp1Ttl">—</div>
+            </div>
+            <div class="comp-stat">
+              <div class="comp-stat-label">TOP PROTOCOL</div>
+              <div class="comp-stat-val" id="comp1Proto">—</div>
+            </div>
+          </div>
+        </div>
+        <div class="card comp-result-card" id="compCard2">
+          <div class="comp-result-header">
+            <div class="comp-site-icon green">▶</div>
+            <div>
+              <div class="comp-site-name" id="compSite2">—</div>
+              <div class="comp-sig" id="compSig2">—</div>
+            </div>
+          </div>
+          <div class="comp-stats">
+            <div class="comp-stat">
+              <div class="comp-stat-label">PACKET COUNT</div>
+              <div class="comp-stat-val accent" id="comp2Packets">—</div>
+            </div>
+            <div class="comp-stat">
+              <div class="comp-stat-label">TOTAL BYTES</div>
+              <div class="comp-stat-val accent" id="comp2Bytes">—</div>
+            </div>
+            <div class="comp-stat">
+              <div class="comp-stat-label">AVG TTL</div>
+              <div class="comp-stat-val accent" id="comp2Ttl">—</div>
+            </div>
+            <div class="comp-stat">
+              <div class="comp-stat-label">TOP PROTOCOL</div>
+              <div class="comp-stat-val" id="comp2Proto">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="comp-charts-row">
+        <div class="card chart-card wide">
+          <div class="chart-title">OVERLAID TRAFFIC TIMELINE (BYTES/S)</div>
+          <div class="chart-legend">
+            <span class="legend-dot cyan"></span><span id="legendSite1">Site 1</span>
+            <span class="legend-dot green"></span><span id="legendSite2">Site 2</span>
+          </div>
+          <canvas id="compTimelineChart"></canvas>
+        </div>
+      </div>
+
+      <div class="comp-charts-row">
+        <div class="card chart-card">
+          <div class="chart-title">PROTOCOL DISTRIBUTION</div>
+          <div class="proto-dists" id="protoDists"></div>
+        </div>
+        <div class="card chart-card">
+          <div class="chart-title">PACKET SIZE HISTOGRAM</div>
+          <canvas id="compHistChart"></canvas>
+        </div>
+      </div>
+
+      <div class="comp-footer">
+        <div class="comp-session-ref">
+          <span>SESSION REF: <span id="compSessionRef">—</span></span>
+          <span class="diff-badge">DIFF-SYNC ACTIVE</span>
+        </div>
+        <div class="comp-footer-btns">
+          <button class="btn-outline" onclick="clearComparison()">CLEAR TARGETS</button>
+          <button class="btn-export" onclick="exportComparison()">EXPORT COMPARISON PDF</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PAGE: ANALYSIS DETAIL (modal/overlay) -->
+<div id="analysisDetailOverlay" class="overlay" style="display:none;">
+  <div class="overlay-inner">
+    <div class="overlay-nav">
+      <div class="nav-brand">NET_FINGERPRINT_EDU</div>
+      <div class="nav-links">
+        <a href="#" class="nav-link active">Analysis Detail</a>
+      </div>
+      <div class="nav-right">
+        <span class="status-badge"><span class="dot"></span>System: Online</span>
+        <button class="icon-btn" onclick="closeDetail()">✕</button>
+      </div>
+    </div>
+
+    <div class="detail-container">
+      <div class="card detail-header-card">
+        <div class="detail-site-row">
+          <span class="detail-site-name" id="detSite">—</span>
+          <span class="detail-tls-badge" id="detTls">—</span>
+          <div class="behavior-badge-wrap">
+            <span class="label">BEHAVIOR LABEL</span>
+            <div class="behavior-badge" id="detBehavior">—</div>
+          </div>
+        </div>
+        <div class="detail-stats-row">
+          <div class="detail-stat"><div class="label">TIMESTAMP</div><div class="val" id="detTs">—</div></div>
+          <div class="detail-stat"><div class="label">TOTAL BYTES</div><div class="val" id="detBytes">—</div></div>
+          <div class="detail-stat"><div class="label">PACKET COUNT</div><div class="val" id="detPackets">—</div></div>
+          <div class="detail-stat"><div class="label">TOP PROTOCOL</div><div class="val accent" id="detProto">—</div></div>
+        </div>
+        <div class="detail-meta-row">
+          <span>Mean Packet Size: <span class="accent" id="detMean">—</span></span>
+          <span>Max Packet Size: <span class="accent" id="detMax">—</span></span>
+          <span>Hash: <span class="accent" id="detHash">—</span></span>
+        </div>
+      </div>
+
+      <div class="detail-charts-row">
+        <div class="card chart-card">
+          <div class="chart-title">PROTOCOL DISTRIBUTION <span class="info-icon">ℹ</span></div>
+          <canvas id="detProtoChart"></canvas>
+        </div>
+        <div class="card chart-card wide">
+          <div class="chart-title">TRAFFIC TIMELINE (10S WINDOW)
+            <div class="timeline-toggle">
+              <button class="toggle-btn active">BYTES / SEC</button>
+            </div>
+          </div>
+          <canvas id="detTimelineChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card chart-card">
+        <div class="chart-title">PACKET SIZE HISTOGRAM (BYTES)
+          <span class="hist-note">Distribution across 4 buckets</span>
+        </div>
+        <canvas id="detHistChart"></canvas>
+      </div>
+
+      <div class="detail-tables-row">
+        <div class="card table-card">
+          <div class="table-header-row">
+            <div class="chart-title">UNIQUE IP DESTINATIONS</div>
+            <div class="active-badge" id="detIpCount">— ACTIVE</div>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>IP_ADDRESS</th><th>ASN_ORG</th><th>PKT_COUNT</th></tr></thead>
+            <tbody id="detIpTable"></tbody>
+          </table>
+        </div>
+        <div class="card table-card">
+          <div class="table-header-row">
+            <div class="chart-title">DNS QUERIES</div>
+            <div class="cached-badge">CACHED</div>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>QUERY_STRING</th><th>TYPE</th><th>RESPONSE</th></tr></thead>
+            <tbody id="detDnsTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="detail-footer">
+        <span>SESSION_ID: <span id="detSessionId">—</span></span>
+        <span>CAPTURE_TIME: <span id="detCaptureTime">—</span></span>
+        <button class="btn-export" onclick="exportPcap()">⬇ EXPORT PCAP</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
